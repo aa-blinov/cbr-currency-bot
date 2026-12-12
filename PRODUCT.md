@@ -16,7 +16,7 @@ The job: one rate, right now, in a chat window the user already has open. Three 
 
 The second audience is the owner, who runs the bot and reads `/stats` to see how many people write to it.
 
-The public instance is @cbrfxbot. The repository has 0 stars, 0 forks and 1 open issue, so there is no number to report about the people who use the bot.
+The repository has 0 stars, 0 forks and 1 open issue, so there is no number to report about the people who use the bot.
 
 ## Product Purpose
 
@@ -67,7 +67,7 @@ Deliberately not true, and worth knowing before a change:
 
 ## Brand Commitments
 
-**Name:** cbr-currency-bot in the repository, @cbrfxbot for the running bot. **Voice:** Russian, short sentences, the rate first. Every answer is a number with its unit attached, and the unit is chosen for the number rather than fixed in the text.
+**Name:** cbr-currency-bot in the repository. **Voice:** Russian, short sentences, the rate first. Every answer is a number with its unit attached, and the unit is chosen for the number rather than fixed in the text.
 
 The reply format is part of the promise: three lines, in the same order, with the same number of decimals. A user who has seen one answer knows what the other two lines mean.
 
@@ -77,15 +77,14 @@ The replies carry markers of the interface's own. They are the product's decorat
 
 ## Evidence on Hand
 
-- The README before this one named @cbrfxbot as the demo instance.
-- The public page for @cbrfxbot is live and calls the bot "CBR RATES BOT", in Russian, and names the same popular currencies.
+- The public page of the running bot is live and calls it "CBR RATES BOT", in Russian, and names the same popular currencies.
 - `app/api/cbr.py` holds the endpoint, the timeout and the parser.
 - `tests/data/cbr_response.xml` is a captured CBR document with USD, EUR and JPY in it.
 - The test suite covers the plural helper and message format, settings parsing, the CBR parser and cache, the statistics counters, and the handler flow. The tests need no token.
 - The GitHub API reports 0 stars, 0 forks, 1 open issue, the branch `master`, the description "Telegram bot that answers with the Central Bank of Russia exchange rate for today", and the topics `telegram-bot`, `python`, `exchange-rates`, `currency` and `docker`.
 - The GitHub API returns 404 for the licence endpoint: the repository had no licence of its own. The LICENSE file that now stands next to this document follows the house standard, and the owner's other repositories use the same terms.
 - There is no screenshot, no recording and no transcript of a session in the repository.
-- No number of users of @cbrfxbot is recorded anywhere. The counters live in a SQLite file that is not committed.
+- No number of users of the running bot is recorded anywhere. The counters live in a SQLite file that is not committed.
 
 ## Product Principles
 
