@@ -15,9 +15,21 @@ All notable changes to cbr-currency-bot. Versions are ordered newest first.
 
 ### Added
 
+- Nothing yet.
+
+## 0.1.0 — 2026-12-12
+
+The first public release: a Telegram bot that answers with the Central
+Bank of Russia rate for today. Tap a currency on the keyboard, or send any
+three-letter code, and the bot replies with the rate for the published
+nominal, for one unit, and for one ruble.
+
+### Added
+
 - In-memory cache of the parsed daily CBR document (`CBR_CACHE_TTL_SECONDS`, one hour by default), so a question no longer downloads the whole document.
 - `DB_PATH` setting for the SQLite statistics file.
 - Test suite for settings parsing, the CBR parser and cache, the statistics counters, and the handler flow.
+- CI that installs dependencies, lints, tests and builds the Docker image, and a tag-triggered release workflow that publishes the image as an artefact.
 
 ### Changed
 
@@ -30,10 +42,3 @@ All notable changes to cbr-currency-bot. Versions are ordered newest first.
 - A malformed `Valute` entry is skipped instead of losing the whole CBR document, and a CBR timeout is reported as a timeout.
 - When HTTPS to cbr.ru is unreachable (some networks reset TLS to that host), the client retries the same document over HTTP instead of failing every question.
 - `BASE_CURRENCIES` accepts a comma-separated list as well as a JSON array.
-
-## 0.1.0 — 2026
-
-### Added
-
-- The first release. What it does, in one paragraph, and what a user can
-  do with it that they could not do before.
