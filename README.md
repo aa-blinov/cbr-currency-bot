@@ -5,12 +5,13 @@ A Telegram bot that answers with the exchange rate the Central Bank of Russia pu
 The interface is in Russian. The running instance is [@cbrfxbot](https://t.me/cbrfxbot).
 
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![ci](https://github.com/aa-blinov/cbr-currency-bot/actions/workflows/ci.yml/badge.svg)](https://github.com/aa-blinov/cbr-currency-bot/actions/workflows/ci.yml)
 
 ---
 
 ## Quick start
 
-The bot needs a token from [@BotFather](https://t.me/botfather) and Python 3.10, the version the image pins (`python:3.10.17-slim`).
+The bot needs a token from [@BotFather](https://t.me/botfather) and Python 3.14, the version the image pins (`python:3.14.7-slim`).
 
 ```bash
 git clone https://github.com/aa-blinov/cbr-currency-bot.git
@@ -61,27 +62,30 @@ docker compose logs -f currency-bot
 Telegram update -> handler -> counter -> CBR XML -> parse -> format -> reply
 ```
 
-`app/__main__.py` builds the application with `python-telegram-bot` 22.0 and polls Telegram with `run_polling(allowed_updates=Update.ALL_TYPES)`. `/start`, `/help` and `/stats` are commands; every other text message goes to one handler.
+`app/__main__.py` builds the application with `python-telegram-bot` and polls Telegram with `run_polling(allowed_updates=Update.ALL_TYPES)`. One statistics service and one CBR client are created in `post_init` and shared through `bot_data`; handlers take their dependencies from there instead of building their own. `/start`, `/help` and `/stats` are commands; every other text message goes to one handler.
 
-`app/api/cbr.py` holds the client. Each request opens a new `httpx.AsyncClient`, gets `https://www.cbr.ru/scripts/XML_daily.asp` with a timeout of 10 seconds, and parses the reply with `xml.etree.ElementTree`. The CBR publishes one document per day that carries every currency it lists, and the parser takes the `Valute` element whose `CharCode` matches, together with its `Name`, `Nominal` and `Value`. The value arrives with a comma as the decimal separator.
+`app/api/cbr.py` holds the client. It reuses one `httpx.AsyncClient`, downloads `https://www.cbr.ru/scripts/XML_daily.asp` with a timeout of 10 seconds, and parses the reply with `xml.etree.ElementTree` into typed `CurrencyRate` entries. The CBR publishes one document per day that carries every currency it lists, so the parsed document is cached in memory for an hour (`CBR_CACHE_TTL_SECONDS`) instead of being downloaded per question. If HTTPS to cbr.ru is unreachable (some networks reset TLS to that host outright), the client retries the same document over plain HTTP to the same host. A malformed `Valute` element is skipped and logged; it no longer loses the whole document. The value arrives with a comma as the decimal separator.
 
 `app/utils/text_utils.py` formats the answer and picks the Russian plural for "unit": one unit, two units, five units.
 
-`app/stats/service.py` keeps the counters in SQLite through `aiosqlite`, in `bot_stats.db` in the repository root. The two tables are `users` and `daily_stats`.
+`app/stats/service.py` keeps the counters in SQLite through `aiosqlite`, in the file named by `DB_PATH` (`bot_stats.db` in the repository root by default; Docker mounts `./data` and sets `DB_PATH=/workspace/data/bot_stats.db`). The two tables are `users` and `daily_stats`. Every message registers the user as seen today, but the request counters only grow when a valid currency code is actually looked up.
 
 ## Configuration
 
 | Variable | Default | What it does |
 | --- | --- | --- |
-| `TELEGRAM_TOKEN` | required | The token from BotFather. Without it the process stops during the import. |
-| `BASE_CURRENCIES` | `["USD","EUR","CNY","KZT","KGS","BYN"]` | The currencies on the keyboard. A JSON array. |
+| `TELEGRAM_TOKEN` | required | The token from BotFather. Without it the process stops at startup, when settings are read. |
+| `BASE_CURRENCIES` | `USD,EUR,CNY,KZT,KGS,BYN` | The currencies on the keyboard. A JSON array or a comma-separated list. |
 | `LOG_LEVEL` | `INFO` | The level of both log sinks. |
 | `LOG_DIR` | `logs/` in the repository root | Where `bot.log` is written. |
 | `LOG_ROTATION` | `5 MB` | When the log file is rotated. |
+| `DB_PATH` | `bot_stats.db` in the repository root | The SQLite statistics file. Docker overrides this to `/workspace/data/bot_stats.db`. |
 | `CBR_API_URL` | `https://www.cbr.ru/scripts/XML_daily.asp` | The document the rates come from. |
+| `CBR_TIMEOUT_SECONDS` | `10` | Timeout for the CBR request. |
+| `CBR_CACHE_TTL_SECONDS` | `3600` | Seconds the parsed daily document is reused before it is downloaded again. `0` disables the cache. |
 | `STATS_WHITELIST` | none | The Telegram user IDs allowed to run `/stats`, comma-separated. Unset leaves the command open to every user. |
 
-The values come from the environment and from a `.env` file in the repository root. `app/config.py` creates the log directory at import time, so that directory has to be writable.
+The values come from the environment and from a `.env` file in the repository root. Importing the package has no side effects: settings are built and logging (including creating the log directory) is configured in `main()`, so that directory has to be writable at startup.
 
 ## Development
 
@@ -92,24 +96,19 @@ pytest                            # run the tests
 ruff check .                      # lint
 ```
 
-`pytest` needs the token, because `app/config.py` builds the settings at import time and the token is a required field:
-
-```bash
-TELEGRAM_TOKEN=123456789:AAyourtokenhere pytest
-```
-
-Two tests cover the plural helper and the message format. `ruff` is configured in `ruff.toml` (line length 120, rules E, F, W, B and C) and is not part of `requirements.txt`.
+`pytest` needs no token: importing the package no longer reads the settings. The suite covers the message format and plural helper, settings parsing (including the comma-separated forms), the CBR parser and its cache, the statistics counters, and the handler flow with a mocked CBR transport. `ruff` is configured in `ruff.toml` (line length 120, rules E, F, W, B and C) and is not part of `requirements.txt`.
 
 | Path | What it holds |
 | --- | --- |
-| `app/__main__.py` | The entry point: the application, the handlers, the polling loop. |
-| `app/config.py` | The settings, the `.env` file, the log directory. |
+| `app/__main__.py` | The entry point: builds the application and services, registers handlers, polls. |
+| `app/config.py` | The settings and the `.env` file. Nothing runs at import time. |
+| `app/log_setup.py` | Loguru sinks to stderr and to the rotating log file. |
 | `app/bot/handlers.py` | The commands and the message handler. |
 | `app/bot/keyboards.py` | The reply keyboard. |
 | `app/api/cbr.py` | The HTTP client and the XML parser. |
 | `app/stats/` | The SQLite service and its two models. |
 | `app/utils/text_utils.py` | The message format and the Russian plural. |
-| `tests/` | Two tests and the captured CBR document. |
+| `tests/` | Tests for config, CBR parsing/cache, statistics, handlers and formatting, plus the captured CBR document. |
 
 ## License
 

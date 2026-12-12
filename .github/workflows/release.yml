@@ -21,10 +21,6 @@ jobs:
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.12'
-
       - name: Extract the version
         id: version
         run: |
@@ -33,12 +29,19 @@ jobs:
           echo "Building $VERSION"
 
       - name: Build
-        # Replace with the real build. The rule is that the artefact that
-        # ships is produced by the same command the README documents.
-        run: echo "Replace with the build command for this stack."
+        # The artefact that ships is the Docker image the README documents
+        # (docker compose build), saved as a tarball for offline installs.
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          mkdir -p dist
+          docker build -t "cbr-currency-bot:$VERSION" .
+          docker save "cbr-currency-bot:$VERSION" | gzip > "dist/cbr-currency-bot-$VERSION.tar.gz"
+          ls -lh dist
 
       - name: Publish
         uses: softprops/action-gh-release@v3
         with:
           generate_release_notes: true
           body_path: CHANGELOG.md
+          files: dist/*.tar.gz

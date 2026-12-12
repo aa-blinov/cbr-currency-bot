@@ -6,7 +6,7 @@
 
 adaptive
 
-The product is a Telegram bot. The interface is Telegram's own chat window, so it appears on whatever device the user opens Telegram on. The bot itself is a long-lived Python 3.10 process, deployed as a Docker container, that polls Telegram over HTTPS and reads the daily XML document from cbr.ru.
+The product is a Telegram bot. The interface is Telegram's own chat window, so it appears on whatever device the user opens Telegram on. The bot itself is a long-lived Python process (the image pins `python:3.14.7-slim`), deployed as a Docker container, that polls Telegram over HTTPS and reads the daily XML document from cbr.ru.
 
 ## Users
 
@@ -49,20 +49,18 @@ Confirmed by the code:
 - Six base currencies on the keyboard, two per row, set by `BASE_CURRENCIES`.
 - Any three-letter code can be looked up in the CBR document. The code is checked before the request is made.
 - The answer carries three numbers: the rate for the published nominal, the rate for one unit at four decimals, and the rate for one ruble at six decimals.
-- The daily document is fetched per request over HTTP with a timeout of 10 seconds, and the value is read with a comma as the decimal separator.
+- The daily document is downloaded over HTTP with a timeout of 10 seconds, parsed once, and cached in memory for an hour (`CBR_CACHE_TTL_SECONDS`); the value is read with a comma as the decimal separator. A malformed `Valute` entry is skipped instead of losing the document.
 - `/start`, `/help` and `/stats` are registered; every other text message goes to the message handler.
-- The counters are the total number of users and, for a day, the active users, the requests and the new users. `/stats` shows today and the sum of the last seven days.
+- The counters are the total number of users and, for a day, the active users, the requests and the new users. A request is counted when a valid currency code is looked up, not for every message. `/stats` shows today and the sum of the last seven days.
 - `/stats` is limited to the Telegram user IDs in `STATS_WHITELIST` when it is set, and open to every user when it is not.
 - The counters live in SQLite through `aiosqlite`, in two tables, `users` and `daily_stats`.
 - The logs go to stderr and to `logs/bot.log`, rotated at 5 MB and kept for 10 days.
 - The settings are read from the environment and from a `.env` file in the repository root.
-- The token is required, and a rejected token stops the process at startup.
+- The token is required, and a rejected token stops the process at startup. Settings are read in `main()`, not at import time, so importing the package (and running the tests) needs no token.
 
 Deliberately not true, and worth knowing before a change:
 
-- There is no cache. Every question downloads the daily document again.
-- There is no history. The bot answers with the rate for the day and keeps nothing about the rates it has given.
-- The counters count messages, not rate lookups.
+- There is no history. The bot answers with the rate for the day and keeps nothing about the rates it has given. The parsed document is cached in memory only, and lost on restart.
 - There is no admin interface beyond `/stats`, and no way to change the settings from inside Telegram.
 - The repository carries no CI, no release process and no changelog.
 - The token is the only secret, and it lives in the environment or in a `.env` file that the repository ignores.
@@ -83,7 +81,7 @@ The replies carry markers of the interface's own. They are the product's decorat
 - The public page for @cbrfxbot is live and calls the bot "CBR RATES BOT", in Russian, and names the same popular currencies.
 - `app/api/cbr.py` holds the endpoint, the timeout and the parser.
 - `tests/data/cbr_response.xml` is a captured CBR document with USD, EUR and JPY in it.
-- `tests/test_utils.py` covers the plural helper and the message format. Two tests in the repository.
+- The test suite covers the plural helper and message format, settings parsing, the CBR parser and cache, the statistics counters, and the handler flow. The tests need no token.
 - The GitHub API reports 0 stars, 0 forks, 1 open issue, the branch `master`, and no repository description.
 - The GitHub API returns 404 for the licence endpoint: the repository had no licence of its own. The LICENSE file that now stands next to this document follows the house standard, and the owner's other repositories use the same terms.
 - There is no screenshot, no recording and no transcript of a session in the repository.

@@ -3,9 +3,14 @@ services:
     build: .
     container_name: currency-bot
     restart: always
+    # The image works in /workspace (see Dockerfile), so the mounts must
+    # point there. The DB lives in a mounted directory: mounting a single
+    # missing file would make Docker create a directory with that name.
     volumes:
-      - ./logs:/app/logs
-      - ./bot_stats.db:/app/bot_stats.db
+      - ./logs:/workspace/logs
+      - ./data:/workspace/data
+    environment:
+      - DB_PATH=/workspace/data/bot_stats.db
     env_file:
       - .env
 
@@ -13,7 +18,7 @@ services:
     build: .
     container_name: currency-bot-tests
     volumes:
-      - ./logs:/app/logs
+      - ./logs:/workspace/logs
     env_file:
       - .env
     command: pytest

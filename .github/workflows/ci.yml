@@ -1,8 +1,8 @@
 name: ci
 
-# Install, test, build. Replace the commands with the stack's own; keep the
-# structure. The house-style check is a separate workflow, so that a failure
-# of the standard is visibly different from a failure of the code.
+# Install, lint, test, build the Docker image. The house-style check is a
+# separate workflow, so that a failure of the standard is visibly different
+# from a failure of the code.
 
 on:
   # Every branch, because the default branch of a repository in this
@@ -26,20 +26,22 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # Replace this block with the stack's toolchain.
+      # Matches the image pin in the Dockerfile (python:3.14.7-slim).
       - uses: actions/setup-python@v7
         with:
-          python-version: '3.12'
+          python-version: '3.14'
 
       - name: Install
         run: |
           python3 -m pip install --upgrade pip
-          # pip install -e '.[dev]'
+          python3 -m pip install -r requirements.txt ruff
+
+      - name: Lint
+        run: python3 -m ruff check .
 
       - name: Test
-        # run: python3 -m pytest -q
-        run: echo "Replace with the test command for this stack."
+        # No token needed: importing the package does not read settings.
+        run: python3 -m pytest -q
 
       - name: Build
-        # run: python3 -m build
-        run: echo "Replace with the build command for this stack."
+        run: docker build -t cbr-currency-bot .

@@ -1,20 +1,7 @@
-from loguru import logger
-import sys
+"""Telegram bot answering with Central Bank of Russia exchange rates.
 
-from app.config import settings
-
-logger.remove()  # Удаляем стандартный обработчик
-
-logger.add(
-    sys.stderr,
-    level=settings.log_level,
-    format="{time:YYYY-MM-DD HH:mm:ss} | {level: <8} | {name}:{function}:{line} - {message}",
-)
-
-logger.add(
-    settings.log_dir / "bot.log",
-    rotation=settings.log_rotation,
-    level=settings.log_level,
-    format="{time:YYYY-MM-DD HH:mm:ss} | {level: <8} | {name}:{function}:{line} - {message}",
-    retention="10 days",
-)
+Importing this package must stay free of side effects: no settings are
+built and no logging is configured here. The entry point
+(:func:`app.__main__.main`) does both explicitly via
+:func:`app.config.get_settings` and :func:`app.log_setup.setup_logging`.
+"""

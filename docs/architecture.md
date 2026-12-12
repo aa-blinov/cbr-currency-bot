@@ -12,9 +12,10 @@ answer, which comes from `app/utils/text_utils.py`.
 
 | Module | What it is responsible for |
 | --- | --- |
-| `app/__main__.py` | The entry point. Builds the application, registers three commands and one message handler, and runs the polling loop. |
-| `app/__init__.py` | The two loguru sinks. Importing `app` removes the default sink and adds stderr and `logs/bot.log`. |
-| `app/config.py` | The pydantic settings, the `.env` file, and the log directory, which is created at import time. |
+| `app/__main__.py` | The entry point. Reads settings, configures logging, builds the application and the shared services, registers three commands and one message handler, and runs the polling loop. |
+| `app/__init__.py` | Only a docstring. Importing `app` has no side effects. |
+| `app/config.py` | The pydantic settings and the `.env` file. `get_settings()` builds them (cached) when `main()` asks; nothing runs at import time. |
+| `app/log_setup.py` | The two loguru sinks: stderr and `logs/bot.log`, configured once from `main()`. |
 | `app/bot/handlers.py` | The commands and the message handler. Every reply the user sees except the rate answer is written here. |
 | `app/bot/keyboards.py` | The reply keyboard: two currencies per row and one full-width text button. |
 | `app/api/cbr.py` | The HTTP call to cbr.ru and the XML parser. |
@@ -26,7 +27,7 @@ Around the package sit the requirements: `requirements.txt` holds every
 runtime and test dependency with its version pinned, `pytest.ini` and
 `ruff.toml` hold the test and lint settings, and `docker-compose.yml`
 defines the two services `currency-bot` and `tests`. The Dockerfile pins
-`python:3.10.17-slim`.
+`python:3.14.7-slim`.
 
 ## The data flow
 
@@ -42,12 +43,12 @@ the user is asked for a code; or the message carries a code that is on the
 keyboard, so a rate is requested.
 
 A rate request sends the waiting notice, calls `CBRClient.get_currency_rate`,
-and formats the answer. The client opens an `httpx.AsyncClient`, gets
-`https://www.cbr.ru/scripts/XML_daily.asp` with a timeout of 10 seconds,
-and parses the reply with `xml.etree.ElementTree`. The parser walks the
-`Valute` elements and stops at the one whose `CharCode` matches, taking its
-`Name`, `Nominal` and `Value`. The value arrives with a comma as the
-decimal separator and is read with the comma replaced by a dot.
+and formats the answer. The client reuses one `httpx.AsyncClient`. It parses
+the whole `https://www.cbr.ru/scripts/XML_daily.asp` document with
+`xml.etree.ElementTree` into a `{code: CurrencyRate}` map and caches it in
+memory for `CBR_CACHE_TTL_SECONDS` (an hour by default), so most questions
+never touch the network. The value arrives with a comma as the decimal
+separator and is read with the comma replaced by a dot.
 
 The answer goes back to `format_currency_message`, which writes three
 figures and sends them.
@@ -58,25 +59,36 @@ tables in `bot_stats.db` and writes to the counters on every message. The
 
 ## Decisions worth knowing about
 
-### The whole daily document is fetched for every question
+### The daily document is downloaded once and cached
 
-`CBRClient.get_currency_rate` opens a new client, downloads the document
-and parses it, once per question, with a timeout of 10 seconds and no
-cache. The CBR publishes one document per day that carries every currency
-it lists, so the same bytes travel for every user.
+The CBR publishes one document per day that carries every currency it
+lists, so `CBRClient` downloads and parses it at most once per
+`CBR_CACHE_TTL_SECONDS` window (3600 seconds by default; 0 disables the
+cache) and answers every question from the parsed map. One
+`httpx.AsyncClient` is reused for all fetches and closed on shutdown. A
+failed fetch is not cached, so the next question retries; after a failed
+refresh the stale map is served rather than nothing.
 
-The cost is a request per question and a parse per question. The benefit is
-that the answer cannot be older than the document the CBR published
-today.
+The cost is that an answer can be up to the TTL older than the document
+the CBR currently publishes, which for a once-a-day document is fine. The
+benefit is one request and one parse per window instead of per question.
 
-### The settings are built at import time
+### The settings are built in `main()`, not at import time
 
-`app/config.py` ends with `settings = Settings()`, and `app/__init__.py`
-imports it, so every entry into the package builds the settings. A missing
-`TELEGRAM_TOKEN` therefore fails during the import rather than at startup:
-`pytest` dies in collection with a pydantic `ValidationError`, and so does
-`python -m app`. The log directory is created in the same place, so it has
-to be writable.
+Importing `app` only defines things: no settings are validated, no log
+directory is created, no sink is added. `main()` calls
+`get_settings()` (cached) and `setup_logging()` explicitly. A missing
+`TELEGRAM_TOKEN` therefore fails at startup, `pytest` runs without a
+token, and the log directory only has to be writable when the bot starts.
+`from app.config import settings` still works as a lazy, cached alias for
+backwards compatibility.
+
+### A malformed `Valute` entry is skipped
+
+`parse_valute` checks that `CharCode`, `Name`, `Nominal` and `Value`
+exist and are usable (positive numbers), and returns `None` for an entry
+that is not, logging a warning. `parse_document` keeps every other
+currency, so one broken entry no longer loses the whole day.
 
 ### The custom-code flag lives in memory
 
@@ -85,11 +97,13 @@ keeps. It is per user, in memory, and it is gone when the process
 restarts. A user who asks for a code and the bot restarts in between has to
 ask again.
 
-### The counters count messages, not lookups
+### The counters count lookups, not messages
 
-`record_user_activity` runs on every text message, before the handler
-decides what the message was. Opening the custom-code dialog and typing a
-code that is not a currency both count as requests.
+Every text message and `/start` registers the user as seen today (the
+active/new counters). The request counters only grow in
+`get_currency_rate`, after the code has been validated and is about to be
+looked up in the CBR document. Opening the custom-code dialog or typing a
+malformed code does not count as a request.
 
 ### The plural for "unit" is computed, not stored
 
@@ -105,14 +119,15 @@ in `<b>`. Every other reply is plain text with no parse mode, so Telegram
 applies no markup to it. The refusal of a wrong code and the rate answer
 carry their own structure in the text instead.
 
-### The compose file and the image disagree about where the code lives
+### The compose mounts match the image's `/workspace`
 
-`docker-compose.yml` mounts `./logs:/app/logs` and
-`./bot_stats.db:/app/bot_stats.db`, while the Dockerfile sets
-`WORKDIR /workspace` and `PYTHONPATH=/workspace`, and the code writes the
-database next to itself. The log file and the database therefore never
-reach the host, and the counters die with the container. The two paths have
-to be brought into line before the numbers can be trusted.
+The Dockerfile sets `WORKDIR /workspace` and `PYTHONPATH=/workspace`.
+`docker-compose.yml` mounts `./logs:/workspace/logs` and
+`./data:/workspace/data`, and sets `DB_PATH=/workspace/data/bot_stats.db`,
+so the log file and the database reach the host and the counters survive
+the container. The DB lives in a mounted *directory* on purpose: mounting
+a single missing file would make Docker create a directory with that name
+in an empty checkout.
 
 ## Boundaries
 
@@ -121,12 +136,13 @@ to be brought into line before the numbers can be trusted.
   `app/utils/text_utils.py` because it needs the plural helper. A new
   reply goes into one of those two files, and nowhere else.
 - **`app/api/cbr.py` does not know about Telegram.** The client returns a
-  dictionary with the code, the name, the nominal and the value, or
-  `None`. It never formats a message and never imports a handler.
+  `CurrencyRate` dataclass with the code, the name, the nominal and the
+  value, or `None`. It never formats a message and never imports a handler.
 - **`app/utils/text_utils.py` does not know where the data came from.** It
-  takes a dictionary and returns a string.
+  takes a `CurrencyRate` (or the old plain dict) and returns a string.
 - **`app/stats/` does not talk to Telegram.** The service takes IDs, dates
   and counts, and it never reads an update.
-- **`app/config.py` is imported by everything.** A new setting is a new
-  field on `Settings`, and the module has to decide what happens when it
-  is missing.
+- **Services are built once in `__main__` and shared through `bot_data`.**
+  Handlers take settings, the CBR client and the stats service from
+  `context.bot_data`; nothing in `app/bot/` constructs a client at import
+  time. A new setting is a new field on `Settings`, read in `main()`.

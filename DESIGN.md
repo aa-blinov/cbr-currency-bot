@@ -246,8 +246,9 @@ the line number sit between it and the message.
   smaller and loses more.
 - **Do** name the failure. Every refusal says which currency or which
   format was wrong.
-- **Do** send the waiting notice before the request, not after. The CBR
-  document is fetched per question and the wait is visible.
+- **Do** send the waiting notice before the request, not after. The first
+  question of the hour waits on the CBR document download, and the wait is
+  visible.
 - **Do** keep the interface Russian, including the currency names, which
   arrive from the CBR in Russian.
 

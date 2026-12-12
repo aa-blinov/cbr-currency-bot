@@ -11,6 +11,6 @@ COPY app/ ./app/
 COPY tests/ ./tests/
 COPY pytest.ini ./
 
-RUN mkdir -p logs
+RUN mkdir -p logs data
 
 CMD ["python", "-m", "app"]
