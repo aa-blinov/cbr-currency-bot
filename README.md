@@ -2,7 +2,7 @@
 
 A Telegram bot that answers with the exchange rate the Central Bank of Russia published today. The user taps a currency in the keyboard, or types any three-letter code, and the bot replies with the rate against the ruble: for the published nominal, for one unit, and for one ruble.
 
-The interface is in Russian. The running instance is [@cbrfxbot](https://t.me/cbrfxbot).
+The interface is in Russian.
 
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![ci](https://github.com/aa-blinov/cbr-currency-bot/actions/workflows/ci.yml/badge.svg)](https://github.com/aa-blinov/cbr-currency-bot/actions/workflows/ci.yml)
