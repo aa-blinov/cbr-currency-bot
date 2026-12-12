@@ -10,7 +10,7 @@ The product is a Telegram bot. The interface is Telegram's own chat window, so i
 
 ## Users
 
-People who want the current rate of a currency against the ruble without opening a bank site or a finance app. The README names no audience beyond that, and the repository description on GitHub is empty, so nothing more specific is established.
+People who want the current rate of a currency against the ruble without opening a bank site or a finance app. The README names no audience beyond that, so nothing more specific is established.
 
 The job: one rate, right now, in a chat window the user already has open. Three taps, or one typed code.
 
@@ -82,7 +82,7 @@ The replies carry markers of the interface's own. They are the product's decorat
 - `app/api/cbr.py` holds the endpoint, the timeout and the parser.
 - `tests/data/cbr_response.xml` is a captured CBR document with USD, EUR and JPY in it.
 - The test suite covers the plural helper and message format, settings parsing, the CBR parser and cache, the statistics counters, and the handler flow. The tests need no token.
-- The GitHub API reports 0 stars, 0 forks, 1 open issue, the branch `master`, and no repository description.
+- The GitHub API reports 0 stars, 0 forks, 1 open issue, the branch `master`, the description "Telegram bot that answers with the Central Bank of Russia exchange rate for today", and the topics `telegram-bot`, `python`, `exchange-rates`, `currency` and `docker`.
 - The GitHub API returns 404 for the licence endpoint: the repository had no licence of its own. The LICENSE file that now stands next to this document follows the house standard, and the owner's other repositories use the same terms.
 - There is no screenshot, no recording and no transcript of a session in the repository.
 - No number of users of @cbrfxbot is recorded anywhere. The counters live in a SQLite file that is not committed.
